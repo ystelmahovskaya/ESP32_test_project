@@ -14,6 +14,7 @@
 // Function to play a melody on the buzzer
 void buzzer_init();
 void buzzer_play_tone(int frequency, int duration_ms);
+void stop_buzzer(void);
 
 // Define the buzzer GPIO pin
 #define BUZZER_PIN GPIO_NUM_6

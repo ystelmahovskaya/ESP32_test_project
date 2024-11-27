@@ -9,6 +9,8 @@ void lcd_clear(void);
 void lcd_put_cur(int row, int col);
 void lcd_display_text(const char *text);
 void lcd_remove_text(void);
+void lcd_turn_on(void);
+void lcd_turn_off(void);
 
 // Define lcd
 #define I2C_NUM I2C_NUM_0

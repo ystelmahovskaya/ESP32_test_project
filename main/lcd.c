@@ -108,3 +108,17 @@ void lcd_remove_text(void)
 {
     lcd_clear();
 }
+
+void lcd_turn_on(void)
+{
+    lcd_send_cmd(0x0C); // Turn on the display (Display ON, Cursor OFF, Blink OFF)
+     usleep(1000);
+    ESP_LOGI(TAG, "LCD turned ON");
+}
+
+void lcd_turn_off(void)
+{
+    lcd_send_cmd(0x08); // Turn off the display
+     usleep(1000);
+    ESP_LOGI(TAG, "LCD turned OFF");
+}

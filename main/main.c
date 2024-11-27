@@ -12,9 +12,12 @@
 #include "lcd.h"
 #include "ultrasonic.h"
 #include "buzzer.h"
+#include "flash.h"
 
 #define BUTTON_GPIO GPIO_NUM_0
 #define PIR_SENSOR_PIN GPIO_NUM_8
+#define DISTANCE_ALERT_THRESHOLD 10.0f
+#define DISTANCE_WARNING_THRESHOLD 30.0f
 
 esp_err_t err;
 
@@ -28,7 +31,7 @@ bool update_lcd_flag = false;
 TaskHandle_t ultrasonic_task_handle = NULL;
 TaskHandle_t pir_task_handle = NULL;
 TaskHandle_t buzzer_task_handle = NULL;
-// TaskHandle_t lcd_task_handle = NULL;
+TaskHandle_t lcd_task_handle = NULL;
 // TaskHandle_t button_task_handle = NULL;
 
 void light_sleep_task(void *pvParameter)
@@ -43,10 +46,12 @@ void light_sleep_task(void *pvParameter)
 
         if (pir_state == 0)
         {
+            // snprintf(lcd_message, sizeof(lcd_message), " ");
             ESP_LOGI(TAG, "No motion detected. Entering light sleep...");
             vTaskDelay(pdMS_TO_TICKS(50));
+          
 
-            // esp_task_wdt_reset();
+            esp_task_wdt_reset();
             //  esp_task_wdt_delete(ultrasonic_task_handle);
             // esp_task_wdt_delete(pir_task_handle);
             // esp_task_wdt_delete(buzzer_task_handle);
@@ -58,39 +63,19 @@ void light_sleep_task(void *pvParameter)
             xTaskNotifyGive(ultrasonic_task_handle);
         }
 
-        vTaskDelay(pdMS_TO_TICKS(500));
+        vTaskDelay(pdMS_TO_TICKS(1000));
     }
 }
 
-// Callback to handle distance readings
-void handle_distance(float distance)
-{
 
-    if (distance > 50)
-    {
-
-        snprintf(lcd_message, sizeof(lcd_message), " ");
-    }
-    else if (distance < 10)
-    {
-        snprintf(lcd_message, sizeof(lcd_message), "ALERT! %.2f cm", distance);
-    }
-    else if (distance < 30)
-    {
-
-        snprintf(lcd_message, sizeof(lcd_message), "Warning! %.2f cm", distance);
-    }
-
-    update_lcd_flag = true; // Set the flag to update LCD
-}
 
 void lcd_display_task(void *arg)
 {
-    // Add the task to the watchdog
+
     esp_err_t ret = esp_task_wdt_add(NULL);
     if (ret == ESP_OK)
     {
-        printf("LCD Display Task successfully added to watchdog.\n");
+        printf("Task lcd_display_task successfully added to watchdog.\n");
     }
     else
     {
@@ -101,55 +86,92 @@ void lcd_display_task(void *arg)
     {
         if (update_lcd_flag)
         {
-            // Update the LCD with the latest message
             lcd_remove_text();
-            lcd_display_text(lcd_message); // Display the updated message
-            update_lcd_flag = false;       // Reset the flag
+            lcd_display_text(lcd_message); 
+            update_lcd_flag = false;     
         }
         esp_task_wdt_reset();
         vTaskDelay(pdMS_TO_TICKS(100));
     }
 }
 
-void buzzer_task1(void *arg)
+
+static bool buzzer_enabled = true; // Flag to control whether the buzzer should play
+
+void buzzer_task(void *arg)
 {
-    // Add the task to the watchdog
     esp_err_t ret = esp_task_wdt_add(NULL);
     if (ret == ESP_OK)
     {
-        printf("LCD Display Task successfully added to watchdog.\n");
+        printf("Task buzzer_task successfully added to watchdog.\n");
     }
     else
     {
-        printf("Failed to add LCD Display Task to watchdog. Error: %d\n", ret);
+        printf("Failed to add buzzer_task to watchdog. Error: %d\n", ret);
     }
+
+    buzzer_init();
 
     while (1)
     {
-        if (update_lcd_flag)
+        // Wait for a notification with a timeout to reset the watchdog
+        if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(2000)) == pdTRUE)
         {
-            buzzer_play_tone(2000, 500);
-            esp_task_wdt_reset();
-            // Play another tone (e.g., 1 kHz for 1 second)
-            buzzer_play_tone(1000, 1000);
+            // Notification received, check if buzzer is enabled
+            if (buzzer_enabled)
+            {
+                // Play tones if enabled
+                buzzer_play_tone(1000, 1000);
+                esp_task_wdt_reset();
+
+                buzzer_play_tone(2000, 1000);
+                esp_task_wdt_reset();
+            }
+            else
+            {
+                printf("Buzzer is disabled. Task is idle.\n");
+                stop_buzzer(); // Ensure the buzzer is off
+            }
         }
-        esp_task_wdt_reset();
-        vTaskDelay(pdMS_TO_TICKS(1000));
+        else
+        {
+            // Timeout occurred, reset the watchdog to keep it alive
+            printf("No notification received. Resetting watchdog.\n");
+        }
+
+        esp_task_wdt_reset(); // Ensure the watchdog is reset regularly
     }
 }
 
-// Task for initializing the PIR sensor GPIO
-void pir_sensor_task(void *pvParameter)
+
+// Function to enable the buzzer
+void enable_buzzer(void)
 {
-    // esp_task_wdt_add(pir_task_handle);
-    // Configure PIR sensor GPIO
-    gpio_set_direction(PIR_SENSOR_PIN, GPIO_MODE_INPUT);
-    gpio_pullup_en(PIR_SENSOR_PIN); // Enable pull-up resistor if needed
+    buzzer_enabled = true;
+    printf("Buzzer enabled.\n");
+}
 
-    ESP_LOGI(TAG, "PIR sensor GPIO initialized.");
+// Function to disable the buzzer
+void disable_buzzer(void)
+{
+    buzzer_enabled = false;
+    printf("Buzzer disabled.\n");
+}
 
-    // Task can either run indefinitely or terminate after initialization
-    vTaskDelete(NULL); // Delete this task as it's no longer needed
+// Callback to handle distance readings
+void handle_distance(float distance) {
+    if (distance > DISTANCE_WARNING_THRESHOLD) {
+         disable_buzzer();
+        snprintf(lcd_message, sizeof(lcd_message), "Safe: %.2f cm", distance);
+    } else if (distance <= DISTANCE_ALERT_THRESHOLD) {
+        xTaskNotifyGive(buzzer_task_handle);
+        enable_buzzer();
+        snprintf(lcd_message, sizeof(lcd_message), "ALERT! %.2f cm", distance);
+    } else {
+        disable_buzzer();
+        snprintf(lcd_message, sizeof(lcd_message), "Warning! %.2f cm", distance);
+    }
+    update_lcd_flag = true;
 }
 
 void ultrasonic_task(void *arg)
@@ -159,11 +181,11 @@ void ultrasonic_task(void *arg)
     esp_err_t ret = esp_task_wdt_add(NULL);
     if (ret == ESP_OK)
     {
-        printf("Task successfully added to TWDT.\n");
+        printf("Task ultrasonic_task successfully added to TWDT.\n");
     }
     else
     {
-        printf("Failed to add task to TWDT. Error: %d\n", ret);
+        printf("Failed to add ultrasonic_task to TWDT. Error: %d\n", ret);
     }
 
     ultrasonic_sensor_init();
@@ -177,6 +199,28 @@ void ultrasonic_task(void *arg)
         vTaskDelay(500 / portTICK_PERIOD_MS);
     }
 }
+
+
+
+// Task for initializing the PIR sensor GPIO
+void init_task(void *pvParameter)
+{
+    // Configure PIR sensor GPIO
+    gpio_set_direction(PIR_SENSOR_PIN, GPIO_MODE_INPUT);
+    gpio_pullup_en(PIR_SENSOR_PIN);
+
+    ESP_LOGI(TAG, "PIR sensor GPIO initialized.");
+
+    // Initialize the TRIG and ECHO pins
+    gpio_set_direction(TRIG_PIN, GPIO_MODE_OUTPUT);
+    gpio_set_direction(ECHO_PIN, GPIO_MODE_INPUT);
+
+    ESP_ERROR_CHECK(lcd_init());
+
+    // Task can either run indefinitely or terminate after initialization
+    vTaskDelete(NULL); // Delete this task as it's no longer needed
+}
+
 
 void initialize_watchdog(void *param)
 {
@@ -208,27 +252,20 @@ void initialize_watchdog(void *param)
 
 void app_main(void)
 {
-    // Initialize the TRIG and ECHO pins
-    gpio_set_direction(TRIG_PIN, GPIO_MODE_OUTPUT);
-    gpio_set_direction(ECHO_PIN, GPIO_MODE_INPUT);
 
     // Define the task watchdog configuration
-    xTaskCreate(initialize_watchdog, "WDT_Init_Task", 2048, NULL, 5, NULL);
+    xTaskCreate(initialize_watchdog, "initialize_watchdog", 2048, NULL, 5, NULL);
+    xTaskCreate(init_task, "init_task", 4096, NULL, 5, NULL);
     xTaskCreate(ultrasonic_task, "ultrasonic_task", 4096, NULL, 5, &ultrasonic_task_handle);
-    xTaskCreate(pir_sensor_task, "PIR Task", 4096, NULL, 5, &pir_task_handle);
-
-    ESP_ERROR_CHECK(lcd_init());
-    buzzer_init();
-
-    // Create the LCD display task
-    xTaskCreate(lcd_display_task, "LCD_Display_Task", 2048, NULL, 5, NULL);
-
-    xTaskCreate(buzzer_task1, "buzzer_task", 2048, NULL, 5, &buzzer_task_handle);
-
-    xTaskCreate(light_sleep_task, "Light Sleep Task", 2048, NULL, 5, NULL);
-
-    // xTaskCreate(lcd_task, "lcd_task", 2048, NULL, 5, &lcd_task_handle);
+    xTaskCreate(lcd_display_task, "lcd_display_task", 2048, NULL, 5, &lcd_task_handle);
+    xTaskCreate(buzzer_task, "buzzer_task", 4096, NULL, 5, &buzzer_task_handle);
+    xTaskCreate(light_sleep_task, "light_sleep_task", 2048, NULL, 5, NULL);
 }
+
+
+// write_string_to_flash("storage", "Hello from ESP32-S3!");
+// read_string_from_flash("storage");
+
 
 // // Button task (monitors button press)
 // void button_task(void *arg)
@@ -263,82 +300,5 @@ void app_main(void)
 //         last_button_state = current_button_state;
 //         vTaskDelay(pdMS_TO_TICKS(50)); // Debounce delay
 //         esp_task_wdt_reset();
-//     }
-// }
-
-// void buzzer_task(void *pvParameter)
-// {
-//     // esp_task_wdt_add(buzzer_task_handle);
-//     // Set the buzzer pin as output
-//     gpio_set_direction(BUZZER_PIN, GPIO_MODE_OUTPUT);
-
-//     while (1)
-//     {
-//         // Turn buzzer on
-//         gpio_set_level(BUZZER_PIN, 1);
-//         ESP_LOGI("BUZZER", "Buzzer ON");
-//         vTaskDelay(10000 / portTICK_PERIOD_MS); // Wait for 1 second
-
-//         // Turn buzzer off
-//         gpio_set_level(BUZZER_PIN, 0);
-//         ESP_LOGI("BUZZER", "Buzzer OFF");
-//         vTaskDelay(10000 / portTICK_PERIOD_MS); // Wait for 1 second
-//         esp_task_wdt_reset();
-//     }
-// }
-
-// Function to read distance from the ultrasonic sensor
-// void read_ultrasonic_distance(void *arg)
-// {
-//     printf("Ultrasonic task active.\n");
-//       esp_err_t ret = esp_task_wdt_add(NULL);  // Add this task to the watchdog
-//     if (ret == ESP_OK) {
-//         printf("Task 1 successfully added to TWDT.\n");
-//     } else {
-//         printf("Task 1 failed to add to TWDT. Error: %d\n", ret);
-//     }
-//     uint32_t duration;
-//     float distance;
-
-//     while (1)
-//     {
-//         // Wait for notification from PIR task to start detection
-//         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-
-//         // Clear the TRIG pin by setting it LOW
-//         gpio_set_level(TRIG_PIN, 0);
-//         vTaskDelay(2 / portTICK_PERIOD_MS);
-
-//         // Send a 10-microsecond pulse to the TRIG pin
-//         gpio_set_level(TRIG_PIN, 1);
-//         vTaskDelay(10 / portTICK_PERIOD_MS);
-//         gpio_set_level(TRIG_PIN, 0);
-
-//         // Measure the pulse duration from the ECHO pin
-//         int64_t pulse_start = esp_timer_get_time();
-//         while (gpio_get_level(ECHO_PIN) == 0)
-//         {
-//             pulse_start = esp_timer_get_time();
-//         }
-
-//         int64_t pulse_end = esp_timer_get_time();
-//         while (gpio_get_level(ECHO_PIN) == 1)
-//         {
-//             pulse_end = esp_timer_get_time();
-//         }
-
-//         // Calculate pulse duration in microseconds
-//         duration = pulse_end - pulse_start;
-
-//         // Calculate the distance (in cm) using the speed of sound (343 m/s or 0.0344 cm/µs)
-//         distance = (duration * 0.0344) / 2;
-
-//         // Output the distance
-//         printf("Distance: %.2f cm\n", distance);
-
-//        esp_task_wdt_reset();
-
-//         // Short delay before the next measurement
-//         vTaskDelay(500 / portTICK_PERIOD_MS);
 //     }
 // }
