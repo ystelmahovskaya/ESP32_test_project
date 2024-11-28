@@ -25,7 +25,7 @@
 
 esp_err_t err;
 
-static const char *TAG = "PIR_LightSleep";
+static const char *TAG = "ITHS_PROJ";
 
 char lcd_message[50] = "Start";
 bool update_lcd_flag = false;
@@ -71,14 +71,14 @@ void light_sleep_task(void *pvParameter)
 void lcd_display_task(void *arg)
 {
 
-    esp_err_t ret = esp_task_wdt_add(NULL);
+    esp_err_t ret = esp_task_wdt_add(lcd_task_handle);
     if (ret == ESP_OK)
     {
-        printf("Task lcd_display_task successfully added to watchdog.\n");
+        ESP_LOGI(TAG, "Task lcd_display_task successfully added to watchdog.");
     }
     else
     {
-        printf("Failed to add LCD Display Task to watchdog. Error: %d\n", ret);
+        ESP_LOGE(TAG, "Failed to add LCD Display Task to watchdog. Error: %d", ret);
     }
 
     while (1)
@@ -98,14 +98,14 @@ static bool buzzer_enabled = true;
 
 void buzzer_task(void *arg)
 {
-    esp_err_t ret = esp_task_wdt_add(NULL);
+    esp_err_t ret = esp_task_wdt_add(buzzer_task_handle);
     if (ret == ESP_OK)
     {
-        printf("Task buzzer_task successfully added to watchdog.\n");
+        ESP_LOGI(TAG, "Task buzzer_task successfully added to watchdog.");
     }
     else
     {
-        printf("Failed to add buzzer_task to watchdog. Error: %d\n", ret);
+        ESP_LOGE(TAG, "Failed to add buzzer_task to watchdog. Error: %d", ret);
     }
 
     buzzer_init();
@@ -125,13 +125,13 @@ void buzzer_task(void *arg)
             }
             else
             {
-                printf("Buzzer is disabled. Task is idle.\n");
+                ESP_LOGW(TAG, "Buzzer is disabled. Task is idle.");
                 stop_buzzer();
             }
         }
         else
         {
-            printf("No notification received. Resetting watchdog.\n");
+            ESP_LOGW(TAG, "No notification received. Resetting watchdog.");
         }
 
         esp_task_wdt_reset();
@@ -141,13 +141,13 @@ void buzzer_task(void *arg)
 void enable_buzzer(void)
 {
     buzzer_enabled = true;
-    printf("Buzzer enabled.\n");
+    ESP_LOGI(TAG, "Buzzer enabled.");
 }
 
 void disable_buzzer(void)
 {
     buzzer_enabled = false;
-    printf("Buzzer disabled.\n");
+    ESP_LOGI(TAG, "Buzzer disabled.");
 }
 
 void handle_distance(float distance)
@@ -175,16 +175,16 @@ void handle_distance(float distance)
 
 void ultrasonic_task(void *arg)
 {
-    printf("Ultrasonic task active.\n");
+    ESP_LOGI(TAG, "Ultrasonic task active.");
 
     esp_err_t ret = esp_task_wdt_add(NULL);
     if (ret == ESP_OK)
     {
-        printf("Task ultrasonic_task successfully added to TWDT.\n");
+        ESP_LOGI(TAG, "Task ultrasonic_task successfully added to TWDT.");
     }
     else
     {
-        printf("Failed to add ultrasonic_task to TWDT. Error: %d\n", ret);
+        ESP_LOGE(TAG, "Failed to add ultrasonic_task to TWDT. Error: %d", ret);
     }
 
     ultrasonic_sensor_init();
@@ -204,11 +204,11 @@ void button_stop_task(void *arg)
     esp_err_t ret = esp_task_wdt_add(button_stop_task_handle);
     if (ret == ESP_OK)
     {
-        printf("Task button_stop_task successfully added to watchdog.\n");
+        ESP_LOGI(TAG, "Task button_stop_task successfully added to watchdog.");
     }
     else
     {
-        printf("Failed to add button_stop_task to watchdog. Error: %d\n", ret);
+        ESP_LOGE(TAG, "Failed to add button_stop_task to watchdog. Error: %d", ret);
     }
 
     gpio_config_t button_stop_config = {
@@ -247,7 +247,7 @@ void button_stop_task(void *arg)
 
                 if (current_button_state != inactive_state)
                 {
-                    ESP_LOGI("BUTTON BUTTON_STOP", "Button pressed");
+                    ESP_LOGI("BUTTON_STOP", "Button pressed");
 
                     if (pir_task_handle != NULL)
                     {
@@ -284,11 +284,11 @@ void button_start_task(void *arg)
     esp_err_t ret = esp_task_wdt_add(button_start_task_handle);
     if (ret == ESP_OK)
     {
-        printf("Task button_start_task successfully added to watchdog.\n");
+        ESP_LOGI(TAG, "Task button_start_task successfully added to watchdog.");
     }
     else
     {
-        printf("Failed to add button_start_task to watchdog. Error: %d\n", ret);
+        ESP_LOGE(TAG, "Failed to add button_start_task to watchdog. Error: %d", ret);
     }
 
     gpio_config_t button_start_config = {
@@ -334,7 +334,7 @@ void button_start_task(void *arg)
                         vTaskDelay(pdMS_TO_TICKS(1000));
                         esp_task_wdt_reset();
 
-                        printf("Read data: %s\n", data);
+                        ESP_LOGI("NVS_READ", "Read data: %s", data);
                         snprintf(lcd_message, sizeof(lcd_message), data);
                         free(data);
                         update_lcd_flag = true;
@@ -406,15 +406,15 @@ void initialize_watchdog(void *param)
 
     if (ret == ESP_OK)
     {
-        printf("Task Watchdog initialized successfully.\n");
+        ESP_LOGI(TAG, "Task Watchdog initialized successfully.");
     }
     else if (ret == ESP_ERR_INVALID_STATE)
     {
-        printf("TWDT already initialized or scheduler not running. Error: %d\n", ret);
+        ESP_LOGE(TAG, "TWDT already initialized or scheduler not running. Error: %d", ret);
     }
     else
     {
-        printf("Failed to initialize TWDT. Error: %d\n", ret);
+        ESP_LOGE(TAG, "Failed to initialize TWDT. Error: %d", ret);
     }
 
     vTaskDelete(NULL);

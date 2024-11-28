@@ -5,12 +5,6 @@
 #include <stdbool.h>
 
 
-esp_err_t lcd_init(void);
-void lcd_display_text(const char *text);
-void lcd_remove_text(void);
-void lcd_backlight_control(bool turn_on);
-
-
 #define I2C_NUM I2C_NUM_0
 #define I2C_MASTER_SCL_IO GPIO_NUM_17 
 #define I2C_MASTER_SDA_IO GPIO_NUM_16  
@@ -23,5 +17,11 @@ void lcd_backlight_control(bool turn_on);
 #define LCD_QUEUE_SIZE 5
 #define LCD_CMD_BACKLIGHT_ON  0x08  // Backlight ON bit
 #define LCD_CMD_BACKLIGHT_OFF 0x00  // Backlight OFF bit
+
+
+esp_err_t lcd_init(void);
+void lcd_display_text(const char *text);
+void lcd_remove_text(void);
+void lcd_backlight_control(bool turn_on);
 
 #endif // LCD_H

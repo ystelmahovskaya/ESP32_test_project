@@ -6,4 +6,5 @@
 void buzzer_init();
 void buzzer_play_tone(int frequency, int duration_ms);
 void stop_buzzer(void);
-#endif
+
+#endif //BUZZER_H
