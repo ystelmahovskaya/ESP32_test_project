@@ -2,6 +2,7 @@
 #include "driver/i2c.h"
 #include "esp_log.h"
 #include "unistd.h"
+#include "freertos/FreeRTOS.h"
 
 static const char *TAG = "LCD";
 
@@ -103,4 +104,16 @@ void lcd_display_text(const char *text)
 void lcd_remove_text(void)
 {
     lcd_clear();
+}
+
+void lcd_backlight_control(bool turn_on)
+{
+    uint8_t backlight_cmd = turn_on ? LCD_CMD_BACKLIGHT_ON : LCD_CMD_BACKLIGHT_OFF;
+      i2c_cmd_handle_t cmd = i2c_cmd_link_create();
+    i2c_master_start(cmd);
+    i2c_master_write_byte(cmd, (SLAVE_ADDRESS_LCD << 1) | I2C_MASTER_WRITE, true);
+    i2c_master_write_byte(cmd, backlight_cmd, true);
+    i2c_master_stop(cmd);
+    i2c_master_cmd_begin(I2C_MASTER_NUM, cmd, 1000 / portTICK_PERIOD_MS);
+    i2c_cmd_link_delete(cmd);
 }

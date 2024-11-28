@@ -51,6 +51,7 @@ void light_sleep_task(void *pvParameter)
         {
             ESP_LOGI(TAG, "No motion detected. Entering light sleep...");
             lcd_remove_text();
+            lcd_backlight_control(false);
             vTaskDelay(pdMS_TO_TICKS(50));
 
             esp_task_wdt_reset();
@@ -59,6 +60,7 @@ void light_sleep_task(void *pvParameter)
         else
         {
             ESP_LOGI(TAG, "Motion mode");
+                   lcd_backlight_control(true);
             xTaskNotifyGive(ultrasonic_task_handle);
         }
 
@@ -259,6 +261,7 @@ void button_stop_task(void *arg)
                         buzzer_task_handle = NULL;
                     }
                     lcd_remove_text();
+                    lcd_backlight_control(false);
                 }
             }
         }
@@ -366,6 +369,7 @@ void init_task(void *pvParameter)
     gpio_set_direction(ECHO_PIN, GPIO_MODE_INPUT);
 
     ESP_ERROR_CHECK(lcd_init());
+    lcd_backlight_control(false);
 
     vTaskDelete(NULL);
 }
