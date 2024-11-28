@@ -30,12 +30,12 @@ static const char *TAG = "PIR_LightSleep";
 char lcd_message[50] = "Start";
 bool update_lcd_flag = false;
 
-// Declare the task handle
 TaskHandle_t ultrasonic_task_handle = NULL;
 TaskHandle_t pir_task_handle = NULL;
 TaskHandle_t buzzer_task_handle = NULL;
 TaskHandle_t lcd_task_handle = NULL;
-// TaskHandle_t button_task_handle = NULL;
+TaskHandle_t button_start_task_handle = NULL;
+TaskHandle_t button_stop_task_handle = NULL;
 
 void light_sleep_task(void *pvParameter)
 {
@@ -60,7 +60,7 @@ void light_sleep_task(void *pvParameter)
         else
         {
             ESP_LOGI(TAG, "Motion mode");
-                   lcd_backlight_control(true);
+            lcd_backlight_control(true);
             xTaskNotifyGive(ultrasonic_task_handle);
         }
 
@@ -150,7 +150,6 @@ void disable_buzzer(void)
     printf("Buzzer disabled.\n");
 }
 
-
 void handle_distance(float distance)
 {
 
@@ -202,40 +201,49 @@ void ultrasonic_task(void *arg)
 
 void button_stop_task(void *arg)
 {
+    esp_err_t ret = esp_task_wdt_add(button_stop_task_handle);
+    if (ret == ESP_OK)
+    {
+        printf("Task button_stop_task successfully added to watchdog.\n");
+    }
+    else
+    {
+        printf("Failed to add button_stop_task to watchdog. Error: %d\n", ret);
+    }
+
     gpio_config_t button_stop_config = {
-        .pin_bit_mask = (1ULL << BUTTON_STOP), 
+        .pin_bit_mask = (1ULL << BUTTON_STOP),
         .mode = GPIO_MODE_INPUT,
-        .pull_up_en = GPIO_PULLUP_ENABLE,     
-        .pull_down_en = GPIO_PULLDOWN_DISABLE, 
-        .intr_type = GPIO_INTR_DISABLE       
-    };
+        .pull_up_en = GPIO_PULLUP_ENABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE};
     gpio_config(&button_stop_config);
-    static bool last_stable_state = 0; 
-    static bool inactive_state = 0;   
+    static bool last_stable_state = 0;
+    static bool inactive_state = 0;
     bool current_button_state = 0;
-    uint32_t last_change_time = 0;       
-    const uint32_t debounce_time_ms = 50; 
+    uint32_t last_change_time = 0;
+    const uint32_t debounce_time_ms = 50;
 
     inactive_state = gpio_get_level(BUTTON_STOP);
     ESP_LOGI("DEBUG", "Inactive state: %d", inactive_state);
 
-    gpio_wakeup_enable(BUTTON_STOP, GPIO_INTR_LOW_LEVEL); 
-    esp_sleep_enable_gpio_wakeup();                      
+    gpio_wakeup_enable(BUTTON_STOP, GPIO_INTR_LOW_LEVEL);
+    esp_sleep_enable_gpio_wakeup();
 
     while (1)
     {
 
         current_button_state = gpio_get_level(BUTTON_STOP);
-    
+
         if (current_button_state != last_stable_state)
         {
-          
+
             uint32_t now = xTaskGetTickCount() * portTICK_PERIOD_MS;
 
             if (now - last_change_time > debounce_time_ms)
             {
-                last_change_time = now;                 
-                last_stable_state = current_button_state; 
+                last_change_time = now;
+                last_stable_state = current_button_state;
 
                 if (current_button_state != inactive_state)
                 {
@@ -249,9 +257,9 @@ void button_stop_task(void *arg)
 
                     if (ultrasonic_task_handle != NULL)
                     {
-                        esp_task_wdt_delete(ultrasonic_task_handle); 
-                        vTaskDelete(ultrasonic_task_handle);        
-                        ultrasonic_task_handle = NULL;             
+                        esp_task_wdt_delete(ultrasonic_task_handle);
+                        vTaskDelete(ultrasonic_task_handle);
+                        ultrasonic_task_handle = NULL;
                     }
 
                     if (buzzer_task_handle != NULL)
@@ -265,81 +273,93 @@ void button_stop_task(void *arg)
                 }
             }
         }
-
-        vTaskDelay(pdMS_TO_TICKS(10)); 
+        esp_task_wdt_reset();
+        vTaskDelay(pdMS_TO_TICKS(10));
     }
 }
 
 void button_start_task(void *arg)
 {
 
+    esp_err_t ret = esp_task_wdt_add(button_start_task_handle);
+    if (ret == ESP_OK)
+    {
+        printf("Task button_start_task successfully added to watchdog.\n");
+    }
+    else
+    {
+        printf("Failed to add button_start_task to watchdog. Error: %d\n", ret);
+    }
+
     gpio_config_t button_start_config = {
-        .pin_bit_mask = (1ULL << BUTTON_START), 
+        .pin_bit_mask = (1ULL << BUTTON_START),
         .mode = GPIO_MODE_INPUT,
-        .pull_up_en = GPIO_PULLUP_ENABLE,      
-        .pull_down_en = GPIO_PULLDOWN_DISABLE, 
-        .intr_type = GPIO_INTR_DISABLE       
-    };
+        .pull_up_en = GPIO_PULLUP_ENABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE};
     gpio_config(&button_start_config);
-    static bool last_stable_state = 0; 
-    static bool inactive_state = 0;    
+    static bool last_stable_state = 0;
+    static bool inactive_state = 0;
     bool current_button_state = 0;
-    uint32_t last_change_time = 0;        
-    const uint32_t debounce_time_ms = 50; 
+    uint32_t last_change_time = 0;
+    const uint32_t debounce_time_ms = 50;
 
     inactive_state = gpio_get_level(BUTTON_START);
     ESP_LOGI("DEBUG", "Inactive state: %d", inactive_state);
 
     while (1)
     {
-       
+
         current_button_state = gpio_get_level(BUTTON_START);
-       
+
         if (current_button_state != last_stable_state)
         {
-          
+
             uint32_t now = xTaskGetTickCount() * portTICK_PERIOD_MS;
 
-        
             if (now - last_change_time > debounce_time_ms)
             {
-                last_change_time = now;                 
-                last_stable_state = current_button_state; 
+                last_change_time = now;
+                last_stable_state = current_button_state;
 
-               
                 if (current_button_state != inactive_state)
                 {
 
                     char *data = read_string_from_nvs("storage", "dis");
                     if (data != NULL)
                     {
-                        
 
                         snprintf(lcd_message, sizeof(lcd_message), "Last value:");
                         update_lcd_flag = true;
                         vTaskDelay(pdMS_TO_TICKS(1000));
+                        esp_task_wdt_reset();
 
                         printf("Read data: %s\n", data);
                         snprintf(lcd_message, sizeof(lcd_message), data);
-                        free(data); 
+                        free(data);
                         update_lcd_flag = true;
                     }
-
+                    esp_task_wdt_reset();
                     vTaskDelay(pdMS_TO_TICKS(3000));
                     snprintf(lcd_message, sizeof(lcd_message), "Starting in 5");
                     update_lcd_flag = true;
+                    esp_task_wdt_reset();
                     vTaskDelay(pdMS_TO_TICKS(1000));
                     snprintf(lcd_message, sizeof(lcd_message), "Starting in 4");
                     update_lcd_flag = true;
+                    esp_task_wdt_reset();
                     vTaskDelay(pdMS_TO_TICKS(1000));
                     snprintf(lcd_message, sizeof(lcd_message), "Starting in 3");
                     update_lcd_flag = true;
+                    esp_task_wdt_reset();
                     vTaskDelay(pdMS_TO_TICKS(1000));
                     snprintf(lcd_message, sizeof(lcd_message), "Starting in 2");
                     update_lcd_flag = true;
+                    esp_task_wdt_reset();
                     vTaskDelay(pdMS_TO_TICKS(1000));
                     snprintf(lcd_message, sizeof(lcd_message), "Starting in 1");
                     update_lcd_flag = true;
+                    esp_task_wdt_reset();
                     vTaskDelay(pdMS_TO_TICKS(1000));
 
                     if (buzzer_task_handle == NULL)
@@ -351,11 +371,10 @@ void button_start_task(void *arg)
                 }
             }
         }
-
-        vTaskDelay(pdMS_TO_TICKS(10)); 
+        esp_task_wdt_reset();
+        vTaskDelay(pdMS_TO_TICKS(10));
     }
 }
-
 
 void init_task(void *pvParameter)
 {
@@ -407,6 +426,6 @@ void app_main(void)
     xTaskCreate(initialize_watchdog, "initialize_watchdog", 2048, NULL, 5, NULL);
     xTaskCreate(init_task, "init_task", 4096, NULL, 5, NULL);
     xTaskCreate(lcd_display_task, "lcd_display_task", 2048, NULL, 5, &lcd_task_handle);
-    xTaskCreate(button_stop_task, "button_stop_task", 4096, NULL, 5, NULL);
-    xTaskCreate(button_start_task, "button_start_task", 4096, NULL, 5, NULL);
+    xTaskCreate(button_stop_task, "button_stop_task", 4096, NULL, 5, &button_stop_task_handle);
+    xTaskCreate(button_start_task, "button_start_task", 4096, NULL, 5, &button_start_task_handle);
 }
