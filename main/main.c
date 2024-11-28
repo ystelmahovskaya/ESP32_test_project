@@ -159,8 +159,6 @@ void disable_buzzer(void)
 void handle_distance(float distance)
 {
 
-    // write_string_to_nvs("storage","dis", snprintf(lcd_message, sizeof(lcd_message), "Last data: %.2f cm", distance));
-
     if (distance > DISTANCE_WARNING_THRESHOLD)
     {
         disable_buzzer();
@@ -177,6 +175,7 @@ void handle_distance(float distance)
         disable_buzzer();
         snprintf(lcd_message, sizeof(lcd_message), "Warning! %.2f cm", distance);
     }
+    write_string_to_nvs("storage", "dis", lcd_message);
     update_lcd_flag = true;
 }
 
@@ -228,6 +227,7 @@ void button_stop_task(void *arg)
 
     while (1)
     {
+
         // Read the current button state
         current_button_state = gpio_get_level(BUTTON_STOP);
         // ESP_LOGI("DEBUG", "Current button state: %d", current_button_state);
@@ -268,6 +268,7 @@ void button_stop_task(void *arg)
                         vTaskDelete(buzzer_task_handle);
                         buzzer_task_handle = NULL;
                     }
+                    lcd_remove_text();
                 }
             }
         }
@@ -318,6 +319,39 @@ void button_start_task(void *arg)
                 // Detect a press event (from inactive to active)
                 if (current_button_state != inactive_state)
                 {
+
+                    char *data = read_string_from_nvs("storage", "dis");
+                    if (data != NULL)
+                    {
+                        // Use the data
+
+                        snprintf(lcd_message, sizeof(lcd_message), "Last value:");
+                        update_lcd_flag = true;
+                        vTaskDelay(pdMS_TO_TICKS(1000));
+
+                        printf("Read data: %s\n", data);
+                        snprintf(lcd_message, sizeof(lcd_message), data);
+                        free(data); // Don't forget to free the memory when you're done
+                        update_lcd_flag = true;
+                    }
+
+                    vTaskDelay(pdMS_TO_TICKS(3000));
+                    snprintf(lcd_message, sizeof(lcd_message), "Starting in 5");
+                    update_lcd_flag = true;
+                    vTaskDelay(pdMS_TO_TICKS(1000));
+                    snprintf(lcd_message, sizeof(lcd_message), "Starting in 4");
+                    update_lcd_flag = true;
+                    vTaskDelay(pdMS_TO_TICKS(1000));
+                    snprintf(lcd_message, sizeof(lcd_message), "Starting in 3");
+                    update_lcd_flag = true;
+                    vTaskDelay(pdMS_TO_TICKS(1000));
+                    snprintf(lcd_message, sizeof(lcd_message), "Starting in 2");
+                    update_lcd_flag = true;
+                    vTaskDelay(pdMS_TO_TICKS(1000));
+                    snprintf(lcd_message, sizeof(lcd_message), "Starting in 1");
+                    update_lcd_flag = true;
+                    vTaskDelay(pdMS_TO_TICKS(1000));
+
                     if (buzzer_task_handle == NULL)
                     {
                         xTaskCreate(ultrasonic_task, "ultrasonic_task", 4096, NULL, 5, &ultrasonic_task_handle);
@@ -346,16 +380,6 @@ void init_task(void *pvParameter)
     gpio_set_direction(ECHO_PIN, GPIO_MODE_INPUT);
 
     ESP_ERROR_CHECK(lcd_init());
-
-    // char *data = read_string_from_nvs("storage", "dis");
-    // if (data != NULL) {
-    //     // Use the data
-
-    //     printf("Read data: %s\n", data);
-    //     snprintf(lcd_message, sizeof(lcd_message), data);
-    //     free(data); // Don't forget to free the memory when you're done
-    //      update_lcd_flag = true;
-    // }
 
     // Task can either run indefinitely or terminate after initialization
     vTaskDelete(NULL); // Delete this task as it's no longer needed
@@ -394,12 +418,8 @@ void app_main(void)
 
     // Define the task watchdog configuration
     xTaskCreate(initialize_watchdog, "initialize_watchdog", 2048, NULL, 5, NULL);
-
     xTaskCreate(init_task, "init_task", 4096, NULL, 5, NULL);
-    // xTaskCreate(ultrasonic_task, "ultrasonic_task", 4096, NULL, 5, &ultrasonic_task_handle);
     xTaskCreate(lcd_display_task, "lcd_display_task", 2048, NULL, 5, &lcd_task_handle);
-    // xTaskCreate(buzzer_task, "buzzer_task", 4096, NULL, 5, &buzzer_task_handle);
-    // xTaskCreate(light_sleep_task, "light_sleep_task", 2048, NULL, 5, NULL);
     xTaskCreate(button_stop_task, "button_stop_task", 4096, NULL, 5, NULL);
     xTaskCreate(button_start_task, "button_start_task", 4096, NULL, 5, NULL);
 }
