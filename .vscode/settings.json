@@ -17,6 +17,7 @@
     "idf.flashType": "UART",
     "files.associations": {
         "stdio.h": "c",
-        "freertos.h": "c"
+        "freertos.h": "c",
+        "nvs.h": "c"
     }
 }

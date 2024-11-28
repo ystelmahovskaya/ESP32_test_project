@@ -13,17 +13,21 @@
 #include "ultrasonic.h"
 #include "buzzer.h"
 #include "flash.h"
+#include <time.h>
 
-#define BUTTON_GPIO GPIO_NUM_0
+#define BUTTON_STOP GPIO_NUM_9
+#define BUTTON_START GPIO_NUM_46
+
 #define PIR_SENSOR_PIN GPIO_NUM_8
 #define DISTANCE_ALERT_THRESHOLD 10.0f
 #define DISTANCE_WARNING_THRESHOLD 30.0f
+#define WDT_TIMEOUT_SECONDS 5
 
 esp_err_t err;
 
 static const char *TAG = "PIR_LightSleep";
 
-#define WDT_TIMEOUT_SECONDS 5
+
 char lcd_message[50] = "Start";
 bool update_lcd_flag = false;
 
@@ -48,6 +52,7 @@ void light_sleep_task(void *pvParameter)
         {
             // snprintf(lcd_message, sizeof(lcd_message), " ");
             ESP_LOGI(TAG, "No motion detected. Entering light sleep...");
+            lcd_remove_text();
             vTaskDelay(pdMS_TO_TICKS(50));
           
 
@@ -126,6 +131,7 @@ void buzzer_task(void *arg)
 
                 buzzer_play_tone(2000, 1000);
                 esp_task_wdt_reset();
+               //  vTaskDelay(pdMS_TO_TICKS(6000)); test watchdog
             }
             else
             {
@@ -160,6 +166,9 @@ void disable_buzzer(void)
 
 // Callback to handle distance readings
 void handle_distance(float distance) {
+
+   // write_string_to_nvs("storage","dis", snprintf(lcd_message, sizeof(lcd_message), "Last data: %.2f cm", distance));
+
     if (distance > DISTANCE_WARNING_THRESHOLD) {
          disable_buzzer();
         snprintf(lcd_message, sizeof(lcd_message), "Safe: %.2f cm", distance);
@@ -201,6 +210,95 @@ void ultrasonic_task(void *arg)
 }
 
 
+void button_stop_task(void *arg)
+{
+    static bool last_stable_state = 0; // The last stable button state
+    static bool inactive_state = 0;   // Dynamically set inactive state
+    bool current_button_state = 0;
+    uint32_t last_change_time = 0;    // Timestamp of the last state change
+    const uint32_t debounce_time_ms = 50; // Debounce time in milliseconds
+
+    // Determine the button's inactive state
+    inactive_state = gpio_get_level(BUTTON_STOP);
+    ESP_LOGI("DEBUG", "Inactive state: %d", inactive_state);
+
+    while (1)
+    {
+        // Read the current button state
+        current_button_state = gpio_get_level(BUTTON_STOP);
+       // ESP_LOGI("DEBUG", "Current button state: %d", current_button_state);
+
+        // Check if the button state has changed
+        if (current_button_state != last_stable_state)
+        {
+            // Get the current time
+            uint32_t now = xTaskGetTickCount() * portTICK_PERIOD_MS;
+
+            // If the state is stable for debounce_time_ms
+            if (now - last_change_time > debounce_time_ms)
+            {
+                last_change_time = now; // Update last change time
+                last_stable_state = current_button_state; // Update stable state
+
+                // Detect a press event (from inactive to active)
+                if (current_button_state != inactive_state)
+                {
+                    ESP_LOGI("BUTTON BUTTON_STOP", "Button pressed");
+                }
+            }
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(10)); // Small delay for polling
+    }
+}
+
+void button_start_task(void *arg)
+{
+    static bool last_stable_state = 0; // The last stable button state
+    static bool inactive_state = 0;   // Dynamically set inactive state
+    bool current_button_state = 0;
+    uint32_t last_change_time = 0;    // Timestamp of the last state change
+    const uint32_t debounce_time_ms = 50; // Debounce time in milliseconds
+
+    // Determine the button's inactive state
+    inactive_state = gpio_get_level(BUTTON_START);
+    ESP_LOGI("DEBUG", "Inactive state: %d", inactive_state);
+
+    while (1)
+    {
+        // Read the current button state
+        current_button_state = gpio_get_level(BUTTON_START);
+       // ESP_LOGI("DEBUG", "Current button state: %d", current_button_state);
+
+        // Check if the button state has changed
+        if (current_button_state != last_stable_state)
+        {
+            // Get the current time
+            uint32_t now = xTaskGetTickCount() * portTICK_PERIOD_MS;
+
+            // If the state is stable for debounce_time_ms
+            if (now - last_change_time > debounce_time_ms)
+            {
+                last_change_time = now; // Update last change time
+                last_stable_state = current_button_state; // Update stable state
+
+                // Detect a press event (from inactive to active)
+                if (current_button_state != inactive_state)
+                {
+                    ESP_LOGI("BUTTON BUTTON_START", "Button pressed");
+                }
+            }
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(10)); // Small delay for polling
+    }
+}
+
+
+
+
+
+
 
 // Task for initializing the PIR sensor GPIO
 void init_task(void *pvParameter)
@@ -216,6 +314,35 @@ void init_task(void *pvParameter)
     gpio_set_direction(ECHO_PIN, GPIO_MODE_INPUT);
 
     ESP_ERROR_CHECK(lcd_init());
+
+    gpio_config_t button_start_config = {
+    .pin_bit_mask = (1ULL << BUTTON_START), // Replace BUTTON_START with your GPIO pin number
+    .mode = GPIO_MODE_INPUT,
+    .pull_up_en = GPIO_PULLUP_ENABLE,       // Enable pull-up resistor
+    .pull_down_en = GPIO_PULLDOWN_DISABLE, // Disable pull-down resistor
+    .intr_type = GPIO_INTR_DISABLE         // No interrupts
+};
+gpio_config(&button_start_config);
+
+    gpio_config_t button_stop_config = {
+    .pin_bit_mask = (1ULL << BUTTON_STOP), // Replace BUTTON_START with your GPIO pin number
+    .mode = GPIO_MODE_INPUT,
+    .pull_up_en = GPIO_PULLUP_ENABLE,       // Enable pull-up resistor
+    .pull_down_en = GPIO_PULLDOWN_DISABLE, // Disable pull-down resistor
+    .intr_type = GPIO_INTR_DISABLE         // No interrupts
+};
+gpio_config(&button_stop_config);
+
+
+// char *data = read_string_from_nvs("storage", "dis");
+// if (data != NULL) {
+//     // Use the data
+   
+//     printf("Read data: %s\n", data);
+//     snprintf(lcd_message, sizeof(lcd_message), data);
+//     free(data); // Don't forget to free the memory when you're done
+//      update_lcd_flag = true;
+// }
 
     // Task can either run indefinitely or terminate after initialization
     vTaskDelete(NULL); // Delete this task as it's no longer needed
@@ -255,50 +382,13 @@ void app_main(void)
 
     // Define the task watchdog configuration
     xTaskCreate(initialize_watchdog, "initialize_watchdog", 2048, NULL, 5, NULL);
+
+
     xTaskCreate(init_task, "init_task", 4096, NULL, 5, NULL);
     xTaskCreate(ultrasonic_task, "ultrasonic_task", 4096, NULL, 5, &ultrasonic_task_handle);
     xTaskCreate(lcd_display_task, "lcd_display_task", 2048, NULL, 5, &lcd_task_handle);
     xTaskCreate(buzzer_task, "buzzer_task", 4096, NULL, 5, &buzzer_task_handle);
     xTaskCreate(light_sleep_task, "light_sleep_task", 2048, NULL, 5, NULL);
+        xTaskCreate(button_stop_task, "button_stop_task", 4096, NULL, 5, NULL);
+         xTaskCreate(button_start_task, "button_start_task", 4096, NULL, 5, NULL);
 }
-
-
-// write_string_to_flash("storage", "Hello from ESP32-S3!");
-// read_string_from_flash("storage");
-
-
-// // Button task (monitors button press)
-// void button_task(void *arg)
-// {
-//     static bool last_button_state = 0;
-//     bool current_button_state = 0;
-
-//     while (1)
-//     {
-//         current_button_state = gpio_get_level(BUTTON_GPIO); // Read the button state
-
-//         // If button is pressed (active-low button)
-//         if (current_button_state == 0 && last_button_state == 1)
-//         {
-//             ESP_LOGI("BUTTON", "Button pressed");
-
-//             // If PIR task is running, stop it
-//             if (pir_task_handle != NULL)
-//             {
-//                 ESP_LOGI("BUTTON", "Stopping PIR task");
-//                 vTaskDelete(pir_task_handle); // Stop PIR task
-//                 pir_task_handle = NULL;
-//             }
-//             // If PIR task is not running, start it
-//             else
-//             {
-//                 ESP_LOGI("BUTTON", "Starting PIR task");
-//                 xTaskCreate(&pir_task, "pir_task", 2048, NULL, 5, &pir_task_handle);
-//             }
-//         }
-
-//         last_button_state = current_button_state;
-//         vTaskDelay(pdMS_TO_TICKS(50)); // Debounce delay
-//         esp_task_wdt_reset();
-//     }
-// }
